@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   UNITS,
   CAMERA_PRESETS,
@@ -104,3 +107,63 @@ test('dictionary and units contain zero prohibited prices, contact details, or c
   assert.equal(contactRegex.test(serialized), false, 'Must not contain owner contact');
   assert.equal(taxPromoRegex.test(serialized), false, 'Must not mention tax promo');
 });
+
+interface VercelHeaderItem {
+  key: string;
+  value: string;
+}
+
+interface VercelHeaderRule {
+  source: string;
+  headers: VercelHeaderItem[];
+}
+
+interface VercelRewriteRule {
+  source: string;
+  destination: string;
+}
+
+interface VercelConfig {
+  buildCommand?: string;
+  outputDirectory?: string;
+  rewrites?: VercelRewriteRule[];
+  headers?: VercelHeaderRule[];
+}
+
+test('vercel.json configures static dist output, SPA rewrite, asset caching, security headers, and noindex, nofollow', () => {
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const vercelJsonPath = path.resolve(currentDir, '../../vercel.json');
+  assert.equal(existsSync(vercelJsonPath), true, 'vercel.json must exist at repository root');
+
+  const raw = readFileSync(vercelJsonPath, 'utf8');
+  assert.equal(/[\u2013\u2014]/.test(raw), false, 'vercel.json must not contain en or em dashes');
+
+  const config = JSON.parse(raw) as VercelConfig;
+  assert.equal(config.outputDirectory, 'dist', 'outputDirectory must target Vite dist output');
+
+  assert.ok(Array.isArray(config.rewrites) && config.rewrites.length > 0, 'SPA rewrites must be configured');
+  const spaRewrite = config.rewrites.find((r) => r.destination === '/index.html');
+  assert.ok(spaRewrite, 'Must include SPA fallback rewrite to /index.html');
+
+  assert.ok(Array.isArray(config.headers) && config.headers.length > 0, 'Response headers must be configured');
+
+  const assetRule = config.headers.find((h) => h.source.startsWith('/assets/'));
+  assert.ok(assetRule, 'Must configure immutable caching rule for /assets/*');
+  const cacheHeader = assetRule.headers.find((h) => h.key.toLowerCase() === 'cache-control');
+  assert.ok(cacheHeader, 'Assets rule must include Cache-Control header');
+  assert.match(cacheHeader.value, /max-age=31536000/);
+  assert.match(cacheHeader.value, /immutable/);
+
+  const globalRule = config.headers.find((h) => h.source === '/(.*)');
+  assert.ok(globalRule, 'Must configure global header rule for /(.*)');
+
+  const headerMap = new Map(globalRule.headers.map((h) => [h.key.toLowerCase(), h.value]));
+  assert.equal(
+    headerMap.get('x-robots-tag'),
+    'noindex, nofollow',
+    'X-Robots-Tag must enforce noindex, nofollow until written owner authorization'
+  );
+  assert.equal(headerMap.get('x-content-type-options'), 'nosniff');
+  assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+
