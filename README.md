@@ -1,6 +1,8 @@
-# Graha Mirai (Concept) — 3D Property Preview
+# Graha Mirai (Concept) - 3D Property Preview
 
 > **Concept demo by Legacya Sphere. Not affiliated with or endorsed by the property owner.**
+
+- **Live Concept Preview:** [https://graha-mirai-demo.vercel.app](https://graha-mirai-demo.vercel.app) (`X-Robots-Tag: noindex, nofollow`)
 
 An interactive, single-screen **3D property preview** for the **Graha Mirai** housing project (Kota Deltamas, Cikarang). Built by **Legacya Sphere** as a private concept piece to show the property owner how a procedural 3D unit and plot viewer could work.
 
